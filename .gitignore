@@ -1,0 +1,10 @@
+node_modules/
+dist/*
+!dist/index.html
+.checks/
+*.log
+*.blend[0-9]*
+.env
+.env.*
+Thumbs.db
+.DS_Store
