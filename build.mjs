@@ -31,6 +31,10 @@ async function bundle() {
 }
 
 await bundle()
+const notice=await readFile('node_modules/ws/LICENSE','utf8')
+await build({entryPoints:['host.mjs'],bundle:true,platform:'node',format:'cjs',target:'node22',
+  minify:true,outfile:'dist/server.cjs',banner:{js:'/* ws — '+notice+' */'},
+  external:['bufferutil','utf-8-validate']})
 if (process.argv.includes('--serve')) {
   const port = Number(process.env.PORT || 5173)
   createServer(async (req, res) => {

@@ -1,3 +1,4 @@
+import {teachingParts} from './teaching'
 import site from './site.json'
 import barriers from './barriers.json'
 import routes from './routes.json'
@@ -13,18 +14,7 @@ export const fields=site.fields.map(([u,v,a,s])=>({x:X(u),z:Z(v),angle:rad(a),s}
 export const blocks=site.buildings.map(([type,u,v,a,label])=>{
   const [w,d]=site.footprints[type]
   const plan=site.teaching[type]
-  const parts=[]
-  if(plan) {
-    for(const key of ['spine','wing','stair','return']) {
-      if(!plan[key]) continue
-      const [cx,cv,pw,pd]=plan[key]
-      parts.push([cx*plan.mirror,cv,pw,pd,false])
-    }
-    if(plan.drum) {
-      const [cx,cv,r]=plan.drum
-      parts.push([cx*plan.mirror,cv,r*2,r*2,true])
-    }
-  }
+  const parts=teachingParts(plan)
   const survey=site.survey[type]
   const volumes=barriers[type]
   return {type,u,v,x:X(u),z:Z(v),angle:-rad(a),label,w,d,plan,parts,survey,volumes,bridge:site.bridges[type]}

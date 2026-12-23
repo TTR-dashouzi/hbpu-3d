@@ -1,14 +1,17 @@
 {
   "name": "hbpu-3d",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "dev": "node build.mjs --serve"
+    "dev": "node build.mjs --serve",
+    "host": "node dist/server.cjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "esbuild": "0.25.12"

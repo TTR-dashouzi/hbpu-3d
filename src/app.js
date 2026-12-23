@@ -1,9 +1,11 @@
+import {field as huntField} from './hideField'
 import * as T from 'three'
 import { $, icon, drawUI, buttonState, panelContent } from './ui'
 import { places } from './places'
 import { inputs,navigation } from './motion'
+import { multiplayer } from './multiplayer'
 import { world } from './world'
-import {X,Z,px,py} from './site'
+import {X,Z,px,py,fields} from './site'
 
 const view=$('view')
 drawUI()
@@ -18,7 +20,7 @@ world(view).then(game=>{
 
 function start(game) {
   const {camera,avatar,weapon,damage,effects}=game
-  let armed=false,firePending=false,play=false
+  let armed=false,firePending=false,play=false,pk=false
   const nav=navigation(game.obstacles,damage)
   for(const place of places) Object.assign(place,nav.landing(place))
   const clamp=T.MathUtils.clamp
@@ -51,17 +53,17 @@ function start(game) {
     dirty=true
   }
   function toggleWeapon() {
-    if(walking && !$('reference').open) equip(!armed)
+    if(walking && !room.hunt.active && !room.blocked && !$('reference').open) equip(!armed)
   }
   function setPlay(on) {
     play=on
-    weapon.setMode(on)
+    weapon.setMode(on||pk)
     $('play').setAttribute('aria-pressed',String(on))
-    $('play').title=on?'关闭娱乐玩法，切回烟花火箭筒':'开启娱乐玩法，破坏地形和建筑'
+    $('play').title=pk?'切换地形和建筑破坏':on?'关闭娱乐玩法，切回烟花火箭筒':'开启娱乐玩法，破坏地形和建筑'
     $('ammo').querySelector('span').textContent=on?'普通火箭筒':'烟花火箭筒'
-    equip(on || armed)
+    equip(walking && (on || pk || armed))
   }
-  function restore() {
+  function restore(announce=true) {
     weapon.reset()
     firePending=false
     effects.clear()
@@ -77,10 +79,10 @@ function start(game) {
       lift=vy=0
     }
     dirty=shadow=true
-    message('地面和建筑已恢复')
+    if(announce)message('地面和建筑已恢复')
   }
   function fire() {
-    if(armed && !mode && !$('reference').open && weapon.ready)firePending=true
+    if(armed && !room.blocked && !mode && !$('reference').open && weapon.ready)firePending=true
   }
   function panel(next='') {
     mode=next
@@ -113,7 +115,7 @@ function start(game) {
     $('toast').hidden=true
   }
   function switchMode(walk,n=4) {
-    if(!walk){flight=false;lift=vy=0;if(play)setPlay(false);equip(false)}
+    if(!walk){flight=false;lift=vy=0;if(play&&!room.connected)setPlay(false);equip(false)}
     walking=walk
     camera.fov=walk?(eyes?70:55):37
     camera.updateProjectionMatrix()
@@ -130,7 +132,7 @@ function start(game) {
     controls.clear()
     nearest=-1
     shadow=true
-    if(walk) arrive(n)
+    if(walk) {arrive(n);if(play||pk)equip(true)}
     else {
       overview()
       current={...desired}
@@ -157,11 +159,14 @@ function start(game) {
     panel('detail')
   }
   function zoom(factor) {
+    if(room.hunt.active&&room.hunt.blocked)return
     if(walking && eyes) return
     desired.distance=walking?clamp(desired.distance*factor,2.65,13):clamp(desired.distance*factor,42,Math.max(322,homeDistance()*1.2))
   }
   const controls=inputs(view,{
     zoom,fire,equip:toggleWeapon,
+    interact(type){room.hunt.interact(type)},
+    huntPage(delta){room.hunt.turnPage(delta)},
     view(){if(walking) $('eyes').click()},
     pan(dx,dy) {
       if(walking) return
@@ -171,11 +176,11 @@ function start(game) {
     },
     turn(dx,dy) {
       desired.yaw-=dx*.006
-      desired.pitch=clamp(desired.pitch+dy*.004,walking?(eyes?-1.25:armed?-.54:-.115):.21,walking?1.15:1.5)
+      desired.pitch=room.hunt.active?clamp(desired.pitch+dy*.004,.12,1.18):clamp(desired.pitch+dy*.004,walking?(eyes?-1.25:armed?-.54:-.115):.21,walking?1.15:1.5)
     },
-    jump(){if(walking && !flight && !lift && !vy) vy=6.6},
+    jump(){if(walking && !room.hunt.active && !room.blocked && !flight && !lift && !vy) vy=6.6},
     flight(){
-      if(!walking)return
+      if(!walking||room.hunt.active||room.blocked)return
       flight=!flight
       vy=0
       if(flight)lift=Math.max(lift,.35)
@@ -183,7 +188,7 @@ function start(game) {
       dirty=shadow=true
     },
     pointerLock(){message('鼠标视角已启用 · 按 Esc 结束')},
-    cancel(){if($('reference').open) return;if(mode) panel();else if(walking) switchMode(false);else overview()}
+    cancel(){if(room.hunt.active||$('reference').open) return;if(mode) panel();else if(walking) switchMode(false);else overview()}
   })
   const paper=$('reference').querySelector('img')
   paper.onclick=e=>{
@@ -200,14 +205,16 @@ function start(game) {
     if(!b) return
     // Mouse clicks must not leave the previous control bound to the jump key.
     if(e.detail>0) b.blur()
+    if(room.hunt.active&&['eyes','play','repair','list','map','orbit','walk','reset','day','visit','near','help'].includes(b.id))return
     if(b.dataset.focus!=null) return focus(+b.dataset.focus)
     switch(b.id) {
       case 'play':
         panel()
+        if(room.settings({play:!play}))break
         setPlay(!play)
         message(play?'普通火箭筒 · 可破坏地面和建筑':'已切回烟花火箭筒')
         break
-      case 'repair':restore();break
+      case 'repair':if(!room.settings({repair:true}))restore();break
       case 'equip':toggleWeapon();break
       case 'fire':fire();break
       case 'list':case 'help':panel(mode===b.id?'':b.id);break
@@ -245,10 +252,7 @@ function start(game) {
         dirty=true
         break
       case 'day':
-        night=!night
-        game.lighting(night)
-        buttonState('day',night?'sun':'moon',night?'切换日景':'切换夜景')
-        dirty=true
+        if(!room.settings({night:!night}))setNight(!night)
         break
       case 'fullscreen':
         try {
@@ -270,6 +274,90 @@ function start(game) {
     dirty=true
   }
   window.addEventListener('resize',resize)
+  function setNight(on) {
+    night=on
+    game.lighting(night)
+    buttonState('day',night?'sun':'moon',night?'切换日景':'切换夜景')
+    dirty=true
+  }
+  function impact(hit,changed,live) {
+    const point=new T.Vector3().fromArray(hit.to),normal=new T.Vector3().fromArray(hit.normal)
+    if(live)effects.blast(point,normal,hit.type)
+    if(changed&&damage.impact(point,{type:hit.type,normal}))shadow=true
+    $('repair').hidden=!damage.changed&&!effects.busy
+    dirty=true
+  }
+  let moveSpeed=0
+  const room=multiplayer(game,{
+    message,impact,
+    redraw(){dirty=true},
+    pauseInput(){controls.clear();firePending=false},
+    state(){return {p:avatar.position.toArray(),yaw:armed||room.hunt.active?current.yaw:avatar.rotation.y,pitch:current.pitch,
+      speed:walking?moveSpeed:0,air:lift>0,armed,walk:walking}},
+    beginHunt(role) {
+      if($('reference').open)$('reference').close()
+      if(eyes){eyes=false;buttonState('eyes','eye','切换第一人称')}
+      switchMode(true);equip(false);restore(false)
+      const field=huntField,watch=role==='watch'||role==='caught'
+      moveSpeed=0;moving=false
+      avatar.position.set(field.x,watch?9:.145,field.z)
+      Object.assign(desired,{x:field.x,z:field.z,yaw:field.yaw+(role==='hide'?Math.PI:0),pitch:watch?1.03:.36,distance:watch?66:8.5})
+      current={...desired}
+    },
+    endHunt(hits) {
+      controls.clear()
+      restore(false)
+      for(const hit of hits)impact(hit,true,false)
+      switchMode(true);setPlay(play)
+      message('已回到校园漫游')
+    },
+    spawn(slot,downs) {
+      if($('reference').open)$('reference').close()
+      switchMode(true)
+      const field=fields[0],angle=field.angle+[0,4,2,6,1,5,3,7][slot]*Math.PI/4
+      const radius=9.5+downs%2*1.5
+      const x=field.x+Math.sin(angle)*radius,z=field.z+Math.cos(angle)*radius
+      avatar.position.set(x,nav.surface(x,z),z)
+      const shoulder=eyes?0:Math.min(1.32,Math.max(5.65,Math.min(7,2.52/camera.aspect))*camera.aspect*.305)
+      const yaw=angle+Math.asin(shoulder/(radius*2))
+      avatar.rotation.y=yaw
+      Object.assign(desired,{x,z,yaw,pitch:Math.atan2(eyes?.54:.44,radius*2)})
+      current={...desired}
+      moveSpeed=0
+      equip(true)
+      message(downs?'已复活 · 开火会解除保护':'东门体育场 · 先得 5 分获胜')
+    },
+    enter({night,play,self,damage:hits,pk:active}) {
+      pk=active
+      restore(false)
+      for(const hit of hits)impact(hit,true,false)
+      setNight(night)
+      if(!play)equip(false)
+      switchMode(true)
+      const slot=self.color,yaw=current.yaw
+      const side=slot%2?1:-1
+      const offset=side*Math.ceil(slot/2)*1.04
+      nav.move(avatar.position,Math.cos(yaw)*offset,-Math.sin(yaw)*offset,0)
+      setPlay(play)
+      message('已加入房间 · 打开联机面板查看成员')
+    },
+    settings(m) {
+      if(m.night!==night)setNight(m.night)
+      if(m.play!==play||m.round) {
+        pk=m.pk
+        setPlay(m.play)
+        if(m.round)message('PK 已结束')
+        else if(pk)message(play?'地形破坏已开启':'地形破坏已关闭')
+        else message(play?'普通火箭筒 · 可破坏地面和建筑':'已切回烟花火箭筒')
+      }
+      if(m.repair)restore()
+    },
+    offline(){
+      if(pk){pk=false;setPlay(play)}
+      weapon.reset();firePending=false
+      dirty=shadow=true
+    }
+  })
   game.resize()
   switchMode(false)
   function markers() {
@@ -317,7 +405,7 @@ function start(game) {
   function updatePlayer(dt) {
     const {x,z}=controls.movement()
     const vertical=flight?controls.vertical():0
-    const speed=Math.hypot(x,z)
+    const speed=moveSpeed=Math.hypot(x,z)
     if(speed||vertical||moving||lift||vy) {
       const c=Math.cos(current.yaw),s=Math.sin(current.yaw)
       const dx=(c*x+s*z)*dt,dz=(c*z-s*x)*dt
@@ -328,7 +416,8 @@ function start(game) {
         lift=Math.max(0,lift+vy*dt)
         if(!lift) vy=0
       }
-      nav.move(avatar.position,dx,dz,lift)
+      if(room.hunt.active)room.hunt.move(dx,dz)
+      else nav.move(avatar.position,dx,dz,lift)
       if(speed && !armed) {
         const angle=Math.atan2(-dx,-dz)-avatar.rotation.y
         avatar.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*20))
@@ -351,8 +440,9 @@ function start(game) {
       dirty=true
     }
     if(game.updateGate(walking?avatar.position:null,dt)) dirty=true
-    if(walking) updatePlayer(dt)
-    if(effects.busy || armed && (firePending||weapon.busy)) dirty=true
+    if(walking&&!room.blocked) updatePlayer(dt)
+    if(room.update(now,dt,current.yaw))dirty=true
+    if(effects.busy || armed && !room.blocked && (firePending||weapon.busy)) dirty=true
     if(!dirty) return
     const {yaw,pitch,distance,x,z}=current
     direction.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
@@ -375,8 +465,8 @@ function start(game) {
       }
       game.footShadow.position.set(avatar.position.x,avatar.position.y-lift+.035,avatar.position.z)
       game.footShadow.material.opacity=walking && !eyes?Math.max(0,.74-lift*.31):0
-      radius=eyes?.01:nav.clearance(target,direction,radius)
-      avatar.visible=!eyes && radius>1.04
+      radius=eyes?.01:nav.clearance(target,direction,room.hunt.active?Math.max(5,radius):radius)
+      avatar.visible=!room.hunt.active && !room.down && !eyes && radius>1.04
     } else target.set(x,current.height,z)
     game.footShadow.visible=walking && avatar.visible
     camera.position.copy(target).addScaledVector(direction,radius)
@@ -387,7 +477,7 @@ function start(game) {
     }
     camera.lookAt(target)
     camera.updateMatrixWorld()
-    if(armed) {
+    if(armed && !room.blocked) {
       weapon.update(dt,pitch,nav,target,firePending)
       firePending=false
       if($('fire').disabled===weapon.ready)$('fire').disabled=!weapon.ready
@@ -399,6 +489,7 @@ function start(game) {
     }
     game.render(shadow,radius)
     markers()
+    room.project(walking)
     dirty=shadow=false
   }
   document.onvisibilitychange=()=>{

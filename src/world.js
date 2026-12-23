@@ -105,5 +105,9 @@ export async function world(canvas) {
     if(redrawShadow) renderer.shadowMap.needsUpdate=true
     renderer.render(scene,camera)
   }
-  return {...player,weapon,damage,effects,updateGate,camera,lighting,render,resize,obstacles:m.obstacles}
+  function guest() {
+    const frog=player.create()
+    return {...frog,weapon:launcher(scene,null,frog.avatar)}
+  }
+  return {...player,scene,guest,weapon,damage,effects,updateGate,camera,lighting,render,resize,obstacles:m.obstacles}
 }

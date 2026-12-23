@@ -1,12 +1,25 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import bytes from './naiwa.glb'
+import {clone} from 'three/addons/utils/SkeletonUtils.js'
+
+export const colors=['#e6ae18','#20b886','#4c9cef','#f27795','#ab7be7','#f5803c','#52ccdb','#a1c735']
 
 export async function naiwa(scene) {
-  const {scene:avatar}=await new GLTFLoader().parseAsync(bytes.buffer,'')
+  const {scene:template}=await new GLTFLoader().parseAsync(bytes.buffer,'')
+  const create=()=>rig(scene,clone(template))
+  return {...create(),create}
+}
+
+function rig(scene,avatar) {
+  const skins=[]
   scene.add(avatar)
   avatar.traverse(obj=>{
     if(!obj.isMesh)return
+    if(obj.material.name==='Skin') {
+      obj.material=obj.material.clone()
+      skins.push([obj.material,obj.material.color.clone()])
+    }
     obj.receiveShadow=true
     obj.material.roughness=obj.material.name==='Skin'?.83:.48
   })
@@ -53,5 +66,20 @@ export async function naiwa(scene) {
   const footShadow=new T.Mesh(new T.PlaneGeometry(1.45,1.12).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({map:new T.CanvasTexture(disk),transparent:true,depthWrite:false}))
   scene.add(footShadow)
-  return {avatar,pose,grip,footShadow}
+  function tint(index) {
+    for(const [mat,base] of skins) {
+      if(!index)mat.color.copy(base)
+      else mat.color.set(colors[index])
+    }
+  }
+  function dispose() {
+    avatar.removeFromParent()
+    footShadow.removeFromParent()
+    footShadow.geometry.dispose()
+    footShadow.material.map.dispose()
+    footShadow.material.dispose()
+    for(const [mat] of skins)mat.dispose()
+    avatar.traverse(obj=>obj.skeleton?.dispose())
+  }
+  return {avatar,pose,grip,footShadow,tint,dispose}
 }

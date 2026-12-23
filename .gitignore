@@ -1,6 +1,9 @@
 node_modules/
 dist/*
 !dist/index.html
+!dist/server.cjs
+!dist/启动联机.cmd
+!dist/联机说明.txt
 .checks/
 *.log
 *.blend[0-9]*

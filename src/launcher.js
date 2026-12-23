@@ -86,7 +86,8 @@ export function launcher(scene,camera,avatar,onImpact) {
   const count=78,particles=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial(),count)
   particles.frustumCulled=false
   particles.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  scene.add(shell,particles,camera)
+  scene.add(shell,particles)
+  if(camera)scene.add(camera)
   const spark=new T.Object3D(),origin=new T.Vector3(),direction=new T.Vector3(),hit=new T.Vector3()
   const palette=[0xff7134,0xffef76,0x4cffda,0xff6297,0x70caff,0xfffbec]
   const rays=Array.from({length:count},(_,i)=>{
@@ -95,6 +96,7 @@ export function launcher(scene,camera,avatar,onImpact) {
   })
   const axis=new T.Vector3(0,0,1)
   const rotations=rays.map(v=>new T.Quaternion().setFromUnitVectors(axis,v.clone().normalize()))
+  let onLaunch,onAim,networkShot=false
   let traveled,range,burstTime,cooldown,kick,impact,destructive=false
   function reset() {
     gun.visible=shell.visible=particles.visible=false
@@ -126,7 +128,8 @@ export function launcher(scene,camera,avatar,onImpact) {
     // Aim through the reticle, then check the offset barrel's path for nearer cover.
     camera.getWorldDirection(direction)
     const sight=nav.trace(focus,direction,destructive?140:70)
-    hit.copy(focus).addScaledVector(direction,sight.distance)
+    const aimDistance=onAim?.(focus,direction,sight.distance)??sight.distance
+    hit.copy(focus).addScaledVector(direction,aimDistance)
     origin.copy(avatar.position)
     origin.y+=1.44
     const muzzle=gun.localToWorld(new T.Vector3(0,0,destructive?-1.49:-.98))
@@ -139,11 +142,16 @@ export function launcher(scene,camera,avatar,onImpact) {
       impact=reach
     } else {
       direction.subVectors(hit,origin).normalize()
-      range=origin.distanceTo(hit)
+      range=aimDistance<sight.distance?Math.min(140,origin.distanceTo(hit)+sight.distance-aimDistance):origin.distanceTo(hit)
       const path=nav.trace(origin,direction,range+.01)
-      impact=path.type?path:sight
+      impact=path.type?path:aimDistance<sight.distance?{}:sight
       if(path.type)range=path.distance
     }
+    networkShot=onLaunch?.({from:origin.toArray(),to:origin.clone().addScaledVector(direction,range).toArray(),
+      normal:impact.normal?.toArray()??[0,1,0],type:impact.type??'miss'})??false
+    launch()
+  }
+  function launch() {
     shell.position.copy(origin)
     shell.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),direction)
     traveled=burstTime=0
@@ -160,7 +168,7 @@ export function launcher(scene,camera,avatar,onImpact) {
       shell.visible=false
       if(destructive) {
         particles.visible=false
-        if(impact.type)onImpact(shell.position,impact)
+        if(!networkShot && impact?.type)onImpact?.(shell.position,impact)
         return
       }
       burstTime=.92
@@ -203,5 +211,32 @@ export function launcher(scene,camera,avatar,onImpact) {
     if(shell.visible)advance(dt)
     if(burstTime)burst(dt)
   }
-  return {reset,setMode,update,get busy(){return !!(cooldown||particles.visible)},get ready(){return !cooldown&&!shell.visible}}
+  function replay({from,to,play}) {
+    if(play!==destructive)setMode(play)
+    origin.fromArray(from)
+    direction.fromArray(to).sub(origin)
+    range=direction.length()
+    direction.normalize()
+    networkShot=true
+    launch()
+  }
+  function follow(dt,pitch,armed) {
+    gun.visible=armed
+    if(armed)aim(pitch)
+    cooldown=Math.max(0,cooldown-dt)
+    kick=Math.max(0,kick-4.4*dt)
+    if(shell.visible)advance(dt)
+    if(burstTime)burst(dt)
+  }
+  function dispose(){
+    const materials=new Set()
+    for(const root of [shell,particles,gun]) {
+      root.removeFromParent()
+      root.traverse(o=>{if(o.isMesh){o.geometry.dispose();materials.add(o.material)}})
+    }
+    for(const m of materials)m.dispose()
+    particles.dispose()
+  }
+  function finish(){shell.visible=particles.visible=false;burstTime=0}
+  return {reset,setMode,update,replay,follow,finish,dispose,set onAim(fn){onAim=fn},set onLaunch(fn){onLaunch=fn},get busy(){return !!(cooldown||particles.visible)},get ready(){return !cooldown&&!shell.visible}}
 }

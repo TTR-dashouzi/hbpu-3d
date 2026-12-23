@@ -1,3 +1,4 @@
+import {teachingGarden} from './teaching'
 import * as T from 'three'
 import {blocks,fields,roads,X,Z,local,offset,nearBridge,hill} from './site'
 import {nearCourt} from './sports'
@@ -319,8 +320,7 @@ export function grounds(scene,m,materials,mobile) {
     plant(x,z,5.8+rand()*(edge?11:6.3))
   }
   for(const b of blocks.filter(b=>b.plan)) {
-    const garden=b.plan.drum?[[-3,2,5.1],[2,-3.5,5.7],[12,2.7,4.2]]:
-      [[-3,1,6.9],[2,11,7.8],[12,10,7.1],[-3,14,6.4],[13,1,5.8]]
+    const garden=teachingGarden(b.plan)
     for(const [u,v,h] of garden) plant(...offset(b,u*b.plan.mirror,v),h)
   }
   const center=blocks.find(b=>b.type==='innovation')

@@ -2,6 +2,7 @@ import { places } from './places'
 import reference from './campus-map.jpg'
 
 const paths = {
+  group:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 3a4 4 0 0 1 0 8m2 4a5 5 0 0 1 4 5v1',
   play:'M8 6h8c3 0 4 2 5 6l1 5a2.5 2.5 0 0 1-4.3 2L15 16H9l-2.7 3A2.5 2.5 0 0 1 2 17l1-5c1-4 2-6 5-6ZM6 11h4m-2-2v4m7-1h.1m2.4-2.5h.1',
   repair:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 8v8m-4-4h8',
   post:'M3 5h18v14H3ZM3 6l9 7 9-7M3 19l6-7m12 7-6-7',
@@ -55,15 +56,63 @@ export function drawUI() {
         <div><h1>湖北理工学院</h1><span>3D 校园漫游</span></div>
       </div>
       <button id="list" class="glass">${icon('map')}<span>校园地点</span></button>
+      <button id="online" class="glass" title="多人联机" aria-haspopup="dialog">${icon('group')}<span>联机</span></button>
     </header>
+    <dialog id="lobby" aria-labelledby="roomTitle">
+      <div class="row"><i>${icon('group')}</i><h2 id="roomTitle">多人联机</h2>${btn('hideLobby','close','关闭联机面板','close')}</div>
+      <form id="joinForm">
+        <p id="roomIntro"></p>
+        <label id="addressRow">好友邀请链接<input id="address" type="url" inputmode="url" placeholder="粘贴房主发来的完整链接" autocomplete="off"></label>
+        <label id="nameRow">你的昵称<input id="nickname" maxlength="12" placeholder="输入昵称，最多 12 个字" autocomplete="off"></label>
+        <label id="codeRow">房间码<input id="roomCode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6 位数字" autocomplete="off"></label>
+        <button type="submit" class="primary" id="connect">加入房间</button>
+      </form>
+      <section id="members" hidden>
+        <div class="lobbyInfo"><span>房间码 <b id="codeLabel"></b></span><strong id="occupancy"></strong></div>
+        <div id="share" hidden>
+          <label>好友邀请链接<select id="links" aria-label="选择邀请地址"></select></label>
+          <div class="row"><input id="shareUrl" aria-label="邀请链接" readonly><button id="copyUrl">复制链接</button></div>
+          <small id="shareHelp">同一 Wi-Fi 选局域网地址，异地选双方已接入的虚拟局域网地址。</small>
+        </div>
+        <div id="huntControls">
+          <div class="row"><strong id="huntTitle">躲猫猫</strong><button id="huntStart">开始躲猫猫</button><button id="huntEnd" hidden>结束</button></div>
+          <small id="huntRules">J1–J4 · 中心广场</small>
+        </div>
+        <div id="pkControls">
+          <div class="row"><strong id="pkTitle">奶蛙 PK</strong><button id="pkToggle" aria-pressed="false">开启 PK</button><button id="pkAgain" hidden>再来一局</button></div>
+          <small id="pkRules">东门体育场集合 · 自由混战，先拿 5 分获胜。地形破坏由「娱乐玩法」单独控制。</small>
+        </div>
+        <ul id="roster"></ul>
+        <small>房主控制 PK、昼夜、娱乐玩法和场景恢复。</small>
+        <div class="row lobbyActions"><button id="leaveRoom">离开房间</button><button id="backGame" class="primary">回到校园</button></div>
+      </section>
+      <div id="roomStatus" role="status" hidden></div>
+    </dialog>
     <div class="tools">
       ${btn('day','moon','切换夜景')}${btn('fullscreen','full','全屏浏览')}${btn('help','help','操作帮助')}
     </div>
     <div id="playset">
       <button id="play" class="glass" aria-pressed="false" title="开启娱乐玩法，破坏地形和建筑">${icon('play')}娱乐玩法<span></span></button>
       <button id="repair" class="glass" hidden title="清除弹坑、建筑破口和烟雾">${icon('repair')}恢复场景</button>
+      <div id="pkHud" hidden>
+        <b>PK</b><div class="health"><span id="pkLife"></span><div><div id="pkFill"></div></div></div>
+        <span id="pkPoints"></span>
+      </div>
       <div id="ammo">${icon('rocket')}<span>烟花火箭筒</span></div>
     </div>
+    <div id="huntScreen" hidden>
+      <div id="huntBar"><strong id="huntRole"></strong><b id="huntTime"></b><span id="huntLeft"></span></div>
+      <div id="huntBanner" role="status" hidden><strong></strong><span></span></div>
+      <div id="huntKeys"><div id="huntTip"></div><button id="huntAct"></button></div>
+      <div id="huntChoices" hidden>
+        <button id="huntPrev" aria-label="上一组伪装">‹</button><span id="huntGroup"></span>
+        <div id="huntItems"></div><button id="huntNext" aria-label="下一组伪装">›</button>
+      </div>
+      <canvas id="huntMap" width="432" height="342" aria-label="J 楼与中心广场，箭头表示自己" hidden></canvas>
+    </div>
+    <div id="pkFlash" hidden></div>
+    <div id="pkBanner" hidden role="status"><strong></strong><span></span></div>
+    <div id="pkHit" hidden></div>
     <aside id="panel" class="glass" hidden></aside>
     <dialog id="reference"><div class="row"><h2>校园导览图</h2><button class="close" id="closeMap" aria-label="关闭导览图">${icon('close')}</button></div>
      <div class="mapScroll"><div class="paper"><img src="${reference}" alt="湖北理工学院导览图"><span id="you"></span></div></div>

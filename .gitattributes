@@ -10,3 +10,5 @@
 *.jpg binary
 *.png binary
 dist/index.html binary linguist-generated=true
+dist/server.cjs binary linguist-generated=true
+*.cmd text eol=crlf

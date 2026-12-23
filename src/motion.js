@@ -160,7 +160,7 @@ export function inputs(view,actions) {
   }
   window.addEventListener('blur',clear)
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.metaKey) return
+    if(e.altKey||e.metaKey||$('lobby')?.open) return
     if(e.code==='Escape') {
       if(document.pointerLockElement===view||mouseSession) {
         if(document.pointerLockElement===view)document.exitPointerLock()
@@ -172,6 +172,9 @@ export function inputs(view,actions) {
     }
     const walk=document.body.classList.contains('walk')
     if(e.ctrlKey) return
+    if(walk&&!e.repeat&&e.code==='KeyE')actions.interact()
+    if(walk&&!e.repeat&&['KeyQ','BracketLeft','BracketRight'].includes(e.code))actions.huntPage(e.code==='BracketLeft'?-1:1)
+    if(walk&&!e.repeat&&/^Digit[1-6]$/.test(e.code))actions.interact(Number(e.code.at(-1))-1)
     if(walk && !e.repeat && e.code==='KeyR') actions.equip()
     if(walk && !e.repeat && e.code==='KeyF') actions.fire()
     if(e.code==='KeyV' && !e.repeat) actions.view()
